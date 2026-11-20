@@ -22,9 +22,9 @@ interface TeamTasksProps {
 }
 
 const PRIORITIES: { key: 'high' | 'medium' | 'low'; label: string; cls: string; activeCls: string }[] = [
-  { key: 'high', label: 'דחוף', cls: 'text-red-600 border-red-200', activeCls: 'bg-red-500 text-white border-red-500' },
-  { key: 'medium', label: 'רגיל', cls: 'text-orange-600 border-orange-200', activeCls: 'bg-orange-500 text-white border-orange-500' },
-  { key: 'low', label: 'נמוך', cls: 'text-blue-600 border-blue-200', activeCls: 'bg-blue-500 text-white border-blue-500' },
+  { key: 'high', label: 'דחוף', cls: 'text-red-600 border-red-200', activeCls: 'bg-red-700 text-white border-red-700' },
+  { key: 'medium', label: 'רגיל', cls: 'text-orange-600 border-orange-200', activeCls: 'bg-orange-700 text-white border-orange-700' },
+  { key: 'low', label: 'נמוך', cls: 'text-blue-600 border-blue-200', activeCls: 'bg-blue-700 text-white border-blue-700' },
 ];
 const PRIORITY_RANK: Record<string, number> = { high: 0, medium: 1, low: 2 };
 const priorityLabel = (p: string) => (p === 'high' ? 'דחוף' : p === 'medium' ? 'רגיל' : 'נמוך');
@@ -65,6 +65,7 @@ export function TeamTasks({ db, setDb, saveDB, currentUser }: TeamTasksProps) {
   const [askText, setAskText] = useState('');
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [confirmClear, setConfirmClear] = useState(false);
+  const [showTeam, setShowTeam] = useState(false);
 
   const employees = db.employees || [];
   const tasks = db.teamTasks || [];
@@ -287,6 +288,20 @@ export function TeamTasks({ db, setDb, saveDB, currentUser }: TeamTasksProps) {
   };
 
   const myOpen = sortTasks(tasks.filter((t) => me && t.employeeId === me.id && statusOf(t) !== 'done'));
+  const hasOpenQuestionFromMe = (t: TeamTask) => (t.questions || []).some((q) => !q.answer && q.from === myName);
+  const addDays = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+  const myGroups = (() => {
+    const today = todayYMD(), weekEnd = addDays(7);
+    const defs: { key: string; title: string; icon: string; cls: string; test: (t: TeamTask) => boolean }[] = [
+      { key: 'overdue', title: 'באיחור', icon: '🔴', cls: 'text-red-800', test: (t) => !hasOpenQuestionFromMe(t) && isOverdue(t) },
+      { key: 'today', title: 'להיום', icon: '🟠', cls: 'text-orange-800', test: (t) => !hasOpenQuestionFromMe(t) && !isOverdue(t) && (t.dueDate === today || (!t.dueDate && t.priority === 'high')) },
+      { key: 'week', title: 'השבוע', icon: '🟡', cls: 'text-amber-800', test: (t) => !hasOpenQuestionFromMe(t) && !isOverdue(t) && !!t.dueDate && t.dueDate > today && t.dueDate <= weekEnd },
+      { key: 'later', title: 'בהמשך', icon: '⚪', cls: 'text-muted-foreground', test: (t) => !hasOpenQuestionFromMe(t) && !isOverdue(t) && !(t.dueDate === today || (!t.dueDate && t.priority === 'high')) && !(t.dueDate && t.dueDate > today && t.dueDate <= weekEnd) },
+      { key: 'waiting', title: 'ממתין לתשובה', icon: '💬', cls: 'text-blue-800', test: (t) => hasOpenQuestionFromMe(t) },
+    ];
+    return defs.map((d) => ({ ...d, items: myOpen.filter(d.test) })).filter((g) => g.items.length > 0);
+  })();
+  const questionsForMe = tasks.filter((t) => t.assignedByName === myName && statusOf(t) !== 'done' && (t.questions || []).some((q) => !q.answer));
   const assignedByMeDone = tasks.filter((t) => t.assignedByName === myName && statusOf(t) === 'done' && t.employeeId !== me?.id);
 
   const overdueCount = tasks.filter((t) => isOverdue(t)).length;
@@ -316,10 +331,10 @@ export function TeamTasks({ db, setDb, saveDB, currentUser }: TeamTasksProps) {
             </div>
           )}
           <div className="min-w-0 flex-1">
-            <p className={cn('text-sm font-medium', done && 'line-through text-muted-foreground')}>{task.task}</p>
+            <p className={cn('text-base font-bold leading-snug', done && 'line-through text-muted-foreground font-medium')}>{task.task}</p>
             <div className="flex items-center gap-2 flex-wrap mt-1.5">
               {!done && (
-                <span className={cn('text-[10px] font-bold px-1.5 py-0.5 rounded', task.priority === 'high' ? 'text-red-600 bg-red-100' : task.priority === 'medium' ? 'text-orange-600 bg-orange-100' : 'text-blue-600 bg-blue-100')}>
+                <span className={cn('text-[10px] font-bold px-1.5 py-0.5 rounded', task.priority === 'high' ? 'text-red-800 bg-red-100' : task.priority === 'medium' ? 'text-orange-800 bg-orange-100' : 'text-blue-800 bg-blue-100')}>
                   {priorityLabel(task.priority)}
                 </span>
               )}
@@ -335,7 +350,7 @@ export function TeamTasks({ db, setDb, saveDB, currentUser }: TeamTasksProps) {
               {task.assignedByName && <span className="text-[10px] text-muted-foreground">מאת: {task.assignedByName}</span>}
             </div>
           </div>
-          <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-red-500 shrink-0" onClick={() => deleteTask(task.id)}>
+          <Button variant="ghost" size="icon" aria-label="מחק משימה" className="h-7 w-7 text-muted-foreground hover:text-red-500 shrink-0" onClick={() => deleteTask(task.id)}>
             <Trash2 className="h-3.5 w-3.5" />
           </Button>
         </div>
@@ -346,7 +361,7 @@ export function TeamTasks({ db, setDb, saveDB, currentUser }: TeamTasksProps) {
             </Button>
           ) : (
             <>
-              <Button size="sm" className="rounded-full gap-1 bg-green-600 hover:bg-green-700 text-white h-8" onClick={() => setStatus(task.id, 'done')}>
+              <Button size="sm" className="rounded-full gap-1 bg-green-700 hover:bg-green-800 text-white h-8" onClick={() => setStatus(task.id, 'done')}>
                 <CheckCircle className="h-4 w-4" />סמן כבוצע
               </Button>
               {st !== 'in_progress' ? (
@@ -421,6 +436,42 @@ export function TeamTasks({ db, setDb, saveDB, currentUser }: TeamTasksProps) {
         </CardContent>
       </Card>
 
+      {/* Questions waiting for my answer */}
+      {questionsForMe.length > 0 && (
+        <Card className="border shadow-sm border-blue-300">
+          <CardHeader className="bg-blue-50 border-b border-blue-200">
+            <CardTitle className="text-xl flex items-center gap-2 text-blue-900"><HelpCircle className="h-5 w-5" />שאלות שממתינות לתשובה שלך</CardTitle>
+            <CardDescription className="text-blue-900">{questionsForMe.length === 1 ? 'משימה אחת' : `${questionsForMe.length} משימות`} עם שאלה פתוחה</CardDescription>
+          </CardHeader>
+          <CardContent className="p-4 space-y-2">
+            {questionsForMe.map((t) => <TaskRow key={t.id} task={t} showAssignee />)}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* My tasks, grouped by urgency */}
+      <Card className="border shadow-sm border-primary/30">
+        <CardHeader className="bg-primary/5 border-b border-primary/10">
+          <CardTitle className="text-xl flex items-center gap-2"><Inbox className="h-5 w-5 text-primary" />המשימות שלי</CardTitle>
+          <CardDescription>{myOpen.length > 0 ? `${myOpen.length} משימות פתוחות` : 'אין משימות פתוחות'}</CardDescription>
+        </CardHeader>
+        <CardContent className="p-4 space-y-6">
+          {myOpen.length === 0 ? (
+            <div className="text-center text-sm text-muted-foreground py-6">כל הכבוד! אין משימות פתוחות 🎉</div>
+          ) : (
+            myGroups.map((g) => (
+              <section key={g.key} aria-labelledby={`grp-${g.key}`} className="space-y-2">
+                <h3 id={`grp-${g.key}`} className={cn('text-sm font-bold flex items-center gap-2', g.cls)}>
+                  <span aria-hidden="true">{g.icon}</span>{g.title}
+                  <span className="text-xs font-bold bg-muted text-foreground rounded-full px-2 py-0.5">{g.items.length}</span>
+                </h3>
+                <div className="space-y-2">{g.items.map((t) => <TaskRow key={t.id} task={t} />)}</div>
+              </section>
+            ))
+          )}
+        </CardContent>
+      </Card>
+
       {/* Staff management */}
       {showStaff && (
         <Card className="border-none shadow-sm">
@@ -488,7 +539,7 @@ export function TeamTasks({ db, setDb, saveDB, currentUser }: TeamTasksProps) {
             </div>
             <div className="space-y-2">
               <label className="text-xs font-bold text-muted-foreground flex items-center gap-1"><Calendar className="h-3.5 w-3.5" />תאריך יעד (לא חובה)</label>
-              <Input type="date" value={newDueDate} onChange={(e) => setNewDueDate(e.target.value)} className="h-10 rounded-xl w-full" dir="ltr" />
+              <Input type="date" aria-label="תאריך יעד" value={newDueDate} onChange={(e) => setNewDueDate(e.target.value)} className="h-10 rounded-xl w-full" dir="ltr" />
             </div>
           </div>
           <div className="space-y-2">
@@ -508,21 +559,6 @@ export function TeamTasks({ db, setDb, saveDB, currentUser }: TeamTasksProps) {
           <Button onClick={handleAddTask} className="h-12 rounded-full w-full gap-2 text-base">
             <Plus className="h-5 w-5" />שלח משימה
           </Button>
-        </CardContent>
-      </Card>
-
-      {/* My tasks */}
-      <Card className="border shadow-sm border-primary/30">
-        <CardHeader className="bg-primary/5 border-b border-primary/10">
-          <CardTitle className="text-lg flex items-center gap-2"><Inbox className="h-5 w-5 text-primary" />המשימות שלי</CardTitle>
-          <CardDescription>{myOpen.length > 0 ? `${myOpen.length} משימות פתוחות שהוקצו לך` : 'אין משימות פתוחות'}</CardDescription>
-        </CardHeader>
-        <CardContent className="p-4 space-y-2">
-          {myOpen.length === 0 ? (
-            <div className="text-center text-sm text-muted-foreground py-6">כל הכבוד! אין משימות פתוחות 🎉</div>
-          ) : (
-            myOpen.map((t) => <TaskRow key={t.id} task={t} />)
-          )}
         </CardContent>
       </Card>
 
@@ -547,6 +583,17 @@ export function TeamTasks({ db, setDb, saveDB, currentUser }: TeamTasksProps) {
         </Card>
       )}
 
+      {/* Team boards (collapsed by default so the page shows only my own tasks) */}
+      <div>
+        <button type="button" aria-expanded={showTeam} onClick={() => setShowTeam((v) => !v)}
+          className="w-full flex items-center justify-between rounded-2xl border bg-card px-4 py-3 font-bold hover:bg-primary/5">
+          <span className="flex items-center gap-2"><UserIcon className="h-5 w-5 text-primary" />הצוות
+            <span className="text-xs font-bold bg-muted rounded-full px-2 py-0.5">{tasks.filter((t) => statusOf(t) !== 'done').length} פתוחות</span>
+          </span>
+          {showTeam ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}
+        </button>
+        {showTeam && (
+          <div className="space-y-6 mt-4">
       {/* Board filters */}
       <div className="flex items-center gap-2 flex-wrap">
         <div className="relative">
@@ -594,6 +641,10 @@ export function TeamTasks({ db, setDb, saveDB, currentUser }: TeamTasksProps) {
             </Card>
           );
         })}
+      </div>
+
+          </div>
+        )}
       </div>
 
       {/* Reassign dialog */}
