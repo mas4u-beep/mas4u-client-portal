@@ -1,4 +1,4 @@
-import { User, Document, Message, Notification, KnowledgeArticle, TimelineEvent, Appointment, Employee, TeamTask, ActivityEntry, Deadline, MessageTemplate } from '../types';
+import { User, Document, Message, Notification, KnowledgeArticle, TimelineEvent, Appointment, Employee, TeamTask, ActivityEntry, Deadline, MessageTemplate, AnnualDocList } from '../types';
 
 export const DEFAULT_TEMPLATES: MessageTemplate[] = [
   { id: 'tpl-docs', title: 'תזכורת מסמכים חסרים', text: 'שלום {name}, חסרים לנו מספר מסמכים להמשך הטיפול. נשמח שתעביר/י אותם בהקדם. תודה, משרד Mas4U' },
@@ -23,6 +23,7 @@ export interface DB {
   activityLog?: ActivityEntry[];
   deadlines?: Deadline[];
   messageTemplates?: MessageTemplate[];
+  annualDocLists?: AnnualDocList[];
 }
 
 const INITIAL_DB: DB = {
@@ -170,6 +171,7 @@ const INITIAL_DB: DB = {
 
 import { supabase, APP_STATE_TABLE, APP_STATE_ID } from './supabaseClient';
 import { pushMerged, RemoteStore } from './merge';
+import { DEFAULT_ANNUAL_DOC_LISTS } from './docMessage';
 
 const DB_CHANGED_EVENT = 'mas4u-db-changed';
 
@@ -189,6 +191,7 @@ const normalize = (parsed: Partial<DB> | null | undefined): DB => ({
   activityLog: parsed?.activityLog || [],
   deadlines: parsed?.deadlines || [],
   messageTemplates: parsed?.messageTemplates ?? DEFAULT_TEMPLATES,
+  annualDocLists: parsed?.annualDocLists ?? DEFAULT_ANNUAL_DOC_LISTS,
 });
 
 const readLocal = (): DB => {

@@ -202,6 +202,13 @@ export interface MessageTemplate {
   text: string; // supports {name} placeholder
 }
 
+export interface AnnualDocList {
+  id: string;
+  name: string;        // client type, e.g. "שכיר"
+  keywords: string[];  // matched against the client's "מהות" cell to pick this list
+  items: string[];     // documents the client should bring
+}
+
 export interface DB {
   users: User[];
   documents: Document[];
@@ -215,4 +222,5 @@ export interface DB {
   activityLog?: ActivityEntry[];
   deadlines?: Deadline[];
   messageTemplates?: MessageTemplate[];
+  annualDocLists?: AnnualDocList[];
 }

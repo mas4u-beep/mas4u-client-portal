@@ -19,6 +19,7 @@ import {
   DataTableMeta, DataRow, TableColumn,
   listTables, createTable, deleteTable, getRows, insertRows, updateRow, addRow, deleteRow, subscribeRows,
 } from '@/src/lib/dataTables';
+import { AnnualDocMessagePanel, AnnualDocListsEditor } from './AnnualDocMessage';
 import { parseWorkbook, buildColumns, buildRows, ParsedSheet } from '@/src/lib/excelImport';
 import { logActivity, getDB, createTeamTask } from '@/src/lib/mockData';
 
@@ -84,6 +85,7 @@ export function DataTables({ currentUser }: DataTablesProps) {
   const [detailRow, setDetailRow] = useState<DataRow | null>(null);
   const [statusFilter, setStatusFilter] = useState<string | null>(null);
   const [ownerFilter, setOwnerFilter] = useState<string | null>(null); // 'mine' | empId | null
+  const [showDocLists, setShowDocLists] = useState(false);
   const [taskFor, setTaskFor] = useState<DataRow | null>(null); // "create task on client" dialog
   const [ownerFor, setOwnerFor] = useState<DataRow | null>(null); // shared owner-picker dialog
   const [importer, setImporter] = useState<null | { fileName: string; sheets: (ParsedSheet & { include: boolean; dataStart: number; name: string })[] }>(null);
@@ -222,6 +224,20 @@ export function DataTables({ currentUser }: DataTablesProps) {
     setRows((prev) => prev.map((r) => (r.id === rowId ? { ...r, data: newData } : r)));
     if (detailRow?.id === rowId) setDetailRow({ ...detailRow, data: newData });
     try { await updateRow(rowId, newData); } catch (e: any) { toast.error('שמירת האחראי נכשלה', { description: e?.message }); getRows(selectedId!).then(setRows); }
+  };
+
+  // Record that a documents-request message was opened for this row.
+  const markDocMsgSent = async (rowId: string, iso: string) => {
+    const row = rows.find((r) => r.id === rowId);
+    if (!row) return;
+    const newData = { ...row.data, __docMsg: iso };
+    setRows((prev) => prev.map((r) => (r.id === rowId ? { ...r, data: newData } : r)));
+    if (detailRow?.id === rowId) setDetailRow({ ...detailRow, data: newData });
+    try { await updateRow(rowId, newData); } catch (e: any) { toast.error('סימון ההודעה נכשל', { description: e?.message }); }
+  };
+  const cellByLabel = (r: DataRow, re: RegExp): string => {
+    const c = (selected?.columns || []).find((x) => re.test(x.label));
+    return c ? String(r.data[c.key] ?? '').trim() : '';
   };
 
   // The client's display name from a row (first visible/name column).
@@ -420,6 +436,7 @@ export function DataTables({ currentUser }: DataTablesProps) {
             <Button variant="outline" size="sm" className="rounded-full gap-2" onClick={() => { setColSearch(''); setShowColPanel(true); }}>
               <SlidersHorizontal className="h-4 w-4" />עמודות{hidden.size > 0 && <span className="text-[10px] bg-primary/15 text-primary rounded-full px-1.5 leading-tight py-0.5">{hidden.size} מוסתרות</span>}
             </Button>
+            <Button variant="outline" size="sm" className="rounded-full gap-2" onClick={() => setShowDocLists(true)}><FileCheck2 className="h-4 w-4" />רשימות מסמכים</Button>
             <Button variant="outline" size="sm" className="rounded-full gap-2" onClick={handleAddRow}><Plus className="h-4 w-4" />שורה</Button>
             <Button variant="outline" size="sm" className="rounded-full gap-2" onClick={exportTable}><Download className="h-4 w-4" />ייצוא</Button>
             <Button variant="ghost" size="icon" className="rounded-full text-muted-foreground hover:text-red-500 hover:bg-red-50" onClick={handleDeleteTable} title="מחק טבלה"><Trash2 className="h-4 w-4" /></Button>
@@ -611,6 +628,8 @@ export function DataTables({ currentUser }: DataTablesProps) {
           </SheetContent>
         </Sheet>
 
+        <AnnualDocListsEditor open={showDocLists} onClose={() => setShowDocLists(false)} />
+
         {/* Row detail drawer */}
         <Sheet open={!!detailRow} onOpenChange={(o) => !o && setDetailRow(null)}>
           <SheetContent side="left" className="w-[440px] max-w-full p-0 flex flex-col" dir="rtl">
@@ -640,6 +659,16 @@ export function DataTables({ currentUser }: DataTablesProps) {
                     </div>
                   </div>
                 )}
+
+                {/* Annual-report documents request */}
+                <AnnualDocMessagePanel
+                  clientName={clientName}
+                  firstName={cellByLabel(detailRow, /^פרטי$/) || clientName}
+                  phone={cellByLabel(detailRow, /^טלפון$/) || cellByLabel(detailRow, /טלפון|נייד|ווצאפ|וואטסאפ/)}
+                  typeText={cellByLabel(detailRow, /מהות/)}
+                  lastSent={String(detailRow.data.__docMsg || '')}
+                  onSent={(iso) => markDocMsgSent(detailRow.id, iso)}
+                />
 
                 {/* Open tasks on this client */}
                 {clientTasks.length > 0 && (
